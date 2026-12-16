@@ -16,6 +16,12 @@
  * A key the gateway's sticky wrapper has never seen is a guaranteed miss and a fresh least-connections roll,
  * while the old pin ages out via TTL or the health-based purge. /reroute rotates by hand.
  *
+ * Failures that are clear request rejections do not rotate: a leading HTTP 4xx status (429 excepted, which
+ * is endpoint load, where rotation is precisely the escape), or an `invalid_request_error` body — for
+ * example oMLX's prefill memory guard rejecting an oversized prompt. The backend answered, so the pin is
+ * not stuck, and rerouting an oversized prompt merely repeats the rejection. Such a session keeps its pin
+ * and receives one notice per distinct rejection pointing to the real remedy.
+ *
  * Missing or invalid config, a missing session id, or any problem degrades to writing nothing; the handlers
  * never throw inside the request path. Nothing here is gateway-specific: provider ids, header names and value
  * templates all come from the config file.
@@ -33,6 +39,24 @@ export const ROTATION_MARKER = "-r";
 
 /** pi's rule for a session id (assertValidSessionId), plus a length bound: the value goes into an HTTP header. */
 const SESSION_ID_SHAPE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?$/;
+
+/**
+ * The HTTP status at the head of a provider error message: `400: {…}`, `[System Error] 400: {…}`,
+ * `OpenAI API error (413): {…}`, or the bodyless `400 status code (no body)`. Anchored to the head so a
+ * number inside the body (byte counts, ids) is never mistaken for the status.
+ */
+const LEADING_ERROR_STATUS = /^(?:\[[^\]]*\]\s*)?(?:[\w -]+ API error )?\(?(4\d{2})\)?(?:\s|:|$)/i;
+
+/**
+ * True when the backend plainly rejected the request itself: a leading HTTP 4xx other than 429 (that one
+ * is endpoint load, where rotation is the escape), or an OpenAI-shaped `invalid_request_error` body when
+ * no status leads. Such a failure proves the endpoint answered, so the pin is not stuck.
+ */
+function isRequestRejection(errorMessage: string): boolean {
+  const status = errorMessage.match(LEADING_ERROR_STATUS)?.[1];
+  if (status !== undefined) return status !== "429";
+  return /"invalid_request_error"/.test(errorMessage);
+}
 
 export type NoticeLevel = "info" | "warning" | "error";
 
@@ -206,6 +230,8 @@ export default function sessionKatamari(pi: ExtensionAPI, options: KatamariOptio
     return true;
   };
 
+  const rejectionNotices = new Map<string, string>();
+
   pi.on("message_end", (event, ctx) => {
     const message = event.message;
     if (message.role !== "assistant") return;
@@ -215,6 +241,17 @@ export default function sessionKatamari(pi: ExtensionAPI, options: KatamariOptio
     const provider = ctx.model?.provider;
     const routing = provider === undefined ? undefined : config.providers.get(provider);
     if (routing === undefined) return;
+    const errorMessage = (message as { errorMessage?: unknown }).errorMessage;
+    if (typeof errorMessage === "string" && isRequestRejection(errorMessage)) {
+      const sessionId = sessionIdOf(ctx);
+      if (sessionId === undefined || rejectionNotices.get(sessionId) !== errorMessage) {
+        if (sessionId !== undefined) rejectionNotices.set(sessionId, errorMessage);
+        const status = errorMessage.match(LEADING_ERROR_STATUS)?.[1];
+        const reason = status === undefined ? "the backend rejected the request itself" : `the backend rejected the request itself (HTTP ${status})`;
+        notifyUser(ctx, `pi-session-katamari: ${reason}; this is not a routing failure, so the session keeps its pin and is not rerouted. Shorten the context or free memory on the server, then retry.`, "warning", writeStderr);
+      }
+      return;
+    }
     rotate(ctx, routing, "request failed");
   });
 
