@@ -280,5 +280,39 @@ sessionKatamari(pi5.api, { configPath, statePath, writeStderr: () => {} });
   assert.equal(headers["X-Olla-Session-ID"], undefined, "the default header is not written alongside it");
 }
 
+writeConfig(CONFIG);
+const pi6 = fakePi();
+sessionKatamari(pi6.api, { configPath, statePath, writeStderr: () => {} });
+
+const PREFILL_REJECTION = '[System Error] 400: {"message":"oMLX prefill memory guard rejected this prompt: Prefill would require ~56.94 GB peak","type":"invalid_request_error","code":"prefill_memory_exceeded"}';
+
+pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: PREFILL_REJECTION } }, fakeCtx("sess-rej"));
+assert.equal(state()["sess-rej"], undefined, "a request the backend rejected is not a stuck pin: no rotation");
+assert.match(notices.at(-1)![0], /rejected the request itself \(HTTP 400\)/, "the notice names the rejection status");
+assert.match(notices.at(-1)![0], /not a routing failure/, "the notice explains why the session was not rerouted");
+{
+  const seen = notices.length;
+  pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: PREFILL_REJECTION } }, fakeCtx("sess-rej"));
+  assert.equal(notices.length, seen, "the identical rejection is not noticed again");
+  pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: PREFILL_REJECTION.replace("56.94", "57.01") } }, fakeCtx("sess-rej"));
+  assert.equal(notices.length, seen + 1, "a changed rejection is noticed again");
+  assert.equal(state()["sess-rej"], undefined, "repeated rejections still never rotate");
+}
+
+pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: "500: upstream connect error" } }, fakeCtx("sess-rej"));
+assert.equal(state()["sess-rej"], 1, "a server error still rotates");
+
+pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: "429: rate limit exceeded" } }, fakeCtx("sess-r429"));
+assert.equal(state()["sess-r429"], 1, "429 is endpoint load, where rotation is the escape, so it still rotates");
+
+pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: "OpenAI API error (413): request entity too large" } }, fakeCtx("sess-413"));
+assert.equal(state()["sess-413"], undefined, "an HTTP 413 request-size rejection does not rotate");
+
+pi6.emit("message_end", { message: { role: "assistant", stopReason: "error", errorMessage: "400 status code (no body)" } }, fakeCtx("sess-nobody"));
+assert.equal(state()["sess-nobody"], undefined, "a bodyless 400 rejection does not rotate");
+
+pi6.emit("message_end", { message: { role: "assistant", stopReason: "error" } }, fakeCtx("sess-noerr"));
+assert.equal(state()["sess-noerr"], 1, "an error with no message at all still rotates: the pin might be stuck");
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("all assertions passed");
