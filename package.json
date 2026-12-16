@@ -1,0 +1,10 @@
+{
+  "name": "pi-olla-unstick",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "pi extension: per-session routing header with failure-driven rotation for sticky LLM gateways",
+  "files": [
+    "src/**/*.ts",
+    "!src/*.test.ts"
+  ]
+}
