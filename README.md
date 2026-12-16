@@ -4,6 +4,22 @@ pi extension that keeps each conversation on one inference backend. On every req
 
 Every gateway-specific value — provider ids, header names, value templates — comes from configuration, and with no config file the built-in defaults work with Olla out of the box.
 
+## Installation
+
+Requires pi and node 23.6+. If you have `pi-session-affinity` installed, remove it first — this package replaces it, and loading both double-writes the header:
+
+```
+pi install npm:pi-session-katamari
+```
+
+Local checkout instead:
+
+```
+pi install ./path/to/pi-session-katamari
+```
+
+Verify with `pi list`. One-off test without installing: `pi -e src/index.ts`.
+
 ## Configuration
 
 `session-katamari.json` in pi's agent dir (`~/.pi/agent/` by default; `--agent-dir` or `PI_CODING_AGENT_DIR` moves it):
