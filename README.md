@@ -1,9 +1,28 @@
 # pi-session-katamari
 
-pi extension that writes a per-session routing header so sticky LLM gateways (Olla and friends) keep a conversation on one backend, and rotates the header value when a request fails so a stuck endpoint releases the session. Intended to replace pi-session-affinity.
+pi extension that keeps each conversation on one inference backend. On every request of a configured provider it writes a per-session routing header — the everyday job of pi-session-affinity, which this package replaces (run pi without that package when loading this one) — and when a request fails it rotates the header value so a stuck endpoint releases the session.
 
-Seeded from the pi-olla-unstick prototype, which hardcodes Olla specifics (provider name, header name). The next step is moving every gateway-specific value into configuration, starting with the session header name.
+Nothing is gateway-specific: provider ids, header names and value templates all come from configuration.
 
-Config sketch: `{ "providers": { "olla": { "header": "X-Olla-Session-ID", "template": "{sessionId}" } } }`
+## Configuration
 
-Tests: `node src/test.ts` (needs node 23+ for type stripping).
+`session-katamari.json` in pi's agent dir (`~/.pi/agent/` by default; `--agent-dir` or `PI_CODING_AGENT_DIR` moves it):
+
+```json
+{
+  "providers": {
+    "olla": { "header": "X-Olla-Session-ID", "template": "{sessionId}" }
+  }
+}
+```
+
+- `header` (required): the session routing header name for that provider's requests.
+- `template` (optional, default `{sessionId}`): the header value; `{sessionId}` is replaced by the pi session id.
+
+The file is re-read on every request and validated whole: any problem means no headers are written until it is fixed, with one notice naming the problem. No file, or an empty one, writes nothing. A header the request already carries wins (pi-session-affinity's rule, so load order never matters), but a rotation always overwrites.
+
+## Rotation on failure
+
+When an assistant request ends with an error (HTTP failure, or a mid-stream abort by the backend), the session's sticky pin is suspect: gateways move a pin only on transport-level failover and never retry once any response byte reached the client. The next request therefore carries a rotated value — the rendered template plus a documented `-r<N>` marker, N counting this session's rotations. The rotated key is one the gateway has never seen: a guaranteed miss and a fresh least-connections roll, while the old pin ages out. Rotations persist per session in `session-katamari-rotations.json` in the same dir, so `/resume` does not fall back to a trapped base id. `/reroute` rotates by hand.
+
+Tests: `node src/test.ts` (needs node 23+ for type stripping). Load smoke: `pi -e src/index.ts --list-models`.

@@ -1,10 +1,15 @@
 {
-  "name": "pi-olla-unstick",
+  "name": "pi-session-katamari",
   "version": "0.1.0",
   "type": "module",
-  "description": "pi extension: per-session routing header with failure-driven rotation for sticky LLM gateways",
+  "description": "pi extension: per-session routing header with failure-driven rotation for sticky LLM gateways; a drop-in replacement for pi-session-affinity",
   "files": [
     "src/**/*.ts",
-    "!src/*.test.ts"
-  ]
+    "!src/test.ts"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  }
 }
