@@ -15,7 +15,7 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^1.10.0",
     "@types/node": "^24.0.0",
-    "semantic-release": "^24.2.0",
+    "semantic-release": "^25.0.9",
     "typescript": "^5.7.0"
   },
   "files": [
