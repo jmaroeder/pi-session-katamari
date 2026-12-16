@@ -69,8 +69,21 @@ sessionKatamari(pi.api, { configPath, statePath, writeStderr: (m) => stderrLines
 {
   const headers: Record<string, string | null> = {};
   pi.emit("before_provider_headers", { headers }, fakeCtx("sess-abc"));
-  assert.equal(headers["X-Olla-Session-ID"], undefined, "no config file: nothing is written");
-  assert.equal(stderrLines.length, 0, "a missing file is the empty config, not a problem");
+  assert.equal(headers["X-Olla-Session-ID"], "sess-abc", "no config file: the Olla defaults write the routing header");
+  assert.equal(stderrLines.length, 0, "a missing file selects the defaults, not a problem");
+}
+
+{
+  const headers: Record<string, string | null> = {};
+  pi.emit("before_provider_headers", { headers }, fakeCtx("sess-abc", "other-provider"));
+  assert.equal(headers["X-Olla-Session-ID"], undefined, "the defaults cover Olla only");
+}
+
+fs.writeFileSync(configPath(), "{}");
+{
+  const headers: Record<string, string | null> = {};
+  pi.emit("before_provider_headers", { headers }, fakeCtx("sess-abc"));
+  assert.equal(headers["X-Olla-Session-ID"], undefined, "an explicit empty config writes nothing");
 }
 
 writeConfig(CONFIG);
@@ -214,11 +227,15 @@ fs.writeFileSync(configPath(), " ".repeat(MAX_CONFIG_BYTES + 1));
 {
   const result = readConfigFile(path.join(dir, "missing.json"));
   assert.ok("config" in result);
-  if ("config" in result) assert.equal(result.config.providers.size, 0, "a missing file is the empty config");
+  if ("config" in result) assert.equal(result.config.providers.get("olla")?.header, "X-Olla-Session-ID", "a missing file selects the Olla defaults");
 }
 
 fs.writeFileSync(configPath(), "   ");
-assert.ok("config" in readConfigFile(configPath()), "a whitespace-only file is the empty config");
+{
+  const result = readConfigFile(configPath());
+  assert.ok("config" in result);
+  if ("config" in result) assert.equal(result.config.providers.get("olla")?.header, "X-Olla-Session-ID", "a whitespace-only file selects the defaults too");
+}
 
 const problemOf = (text: string): string => {
   const result = parseConfig(text);
@@ -235,6 +252,15 @@ assert.match(problemOf(`{"providers": {"olla": {"header": "X-A", "routing": true
   const result = parseConfig("{}");
   assert.ok("config" in result);
   if ("config" in result) assert.equal(result.config.providers.size, 0);
+}
+
+writeConfig({ providers: { gateway: { header: "X-Custom-Route" } } });
+const pi4 = fakePi();
+sessionKatamari(pi4.api, { configPath, statePath, writeStderr: () => {} });
+{
+  const headers: Record<string, string | null> = {};
+  pi4.emit("before_provider_headers", { headers }, fakeCtx("sess-abc"));
+  assert.equal(headers["X-Olla-Session-ID"], undefined, "a config file that parses replaces the Olla defaults entirely");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

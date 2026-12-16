@@ -6,8 +6,8 @@
  * "header" is required: the session routing header name for that provider's requests. "template" defaults to
  * {sessionId}. Validated whole, at the boundary: a file with any problem is refused as a whole, with one message
  * naming the file and the problem, and the extension then writes no headers. A partial reading would route some
- * sessions and not others, which is harder to notice than nothing at all. No file, or an empty one, is the
- * empty config.
+ * sessions and not others, which is harder to notice than nothing at all. No file, or an empty one, selects
+ * DEFAULT_CONFIG; a file that parses replaces the defaults entirely.
  */
 import * as fs from "node:fs";
 
@@ -33,7 +33,11 @@ export interface KatamariConfig {
 
 export type ConfigResult = { config: KatamariConfig } | { problem: string };
 
-const EMPTY_CONFIG: KatamariConfig = { providers: new Map() };
+/** With no config file, Olla's sticky routing works out of the box: provider "olla" carries its session id in
+ *  X-Olla-Session-ID. Any file that parses replaces these defaults entirely; a corrupt file never falls back to them. */
+export const DEFAULT_CONFIG: KatamariConfig = {
+  providers: new Map([["olla", { header: "X-Olla-Session-ID", template: DEFAULT_TEMPLATE }]]),
+};
 const TOP_LEVEL_KEYS = new Set(["providers"]);
 const PROVIDER_NAME_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** RFC 9110 token: what an HTTP field name may contain. */
@@ -132,10 +136,10 @@ export function readConfigFile(file: string): ConfigResult {
     if (stat.size > MAX_CONFIG_BYTES) return { problem: `${file}: is larger than ${MAX_CONFIG_BYTES} bytes` };
     text = fs.readFileSync(file, "utf8");
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return { config: EMPTY_CONFIG };
+    if (errorCode(error) === "ENOENT") return { config: DEFAULT_CONFIG };
     return { problem: `${file}: cannot be read (${errorText(error)})` };
   }
-  if (text.trim() === "") return { config: EMPTY_CONFIG };
+  if (text.trim() === "") return { config: DEFAULT_CONFIG };
   const result = parseConfig(text);
   return "problem" in result ? { problem: `${file}: ${result.problem}` } : result;
 }

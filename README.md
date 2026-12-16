@@ -2,7 +2,7 @@
 
 pi extension that keeps each conversation on one inference backend. On every request of a configured provider it writes a per-session routing header — the everyday job of pi-session-affinity, which this package replaces (run pi without that package when loading this one) — and when a request fails it rotates the header value so a stuck endpoint releases the session.
 
-Nothing is gateway-specific: provider ids, header names and value templates all come from configuration.
+Every gateway-specific value — provider ids, header names, value templates — comes from configuration, and with no config file the built-in defaults work with Olla out of the box.
 
 ## Configuration
 
@@ -19,7 +19,7 @@ Nothing is gateway-specific: provider ids, header names and value templates all 
 - `header` (required): the session routing header name for that provider's requests.
 - `template` (optional, default `{sessionId}`): the header value; `{sessionId}` is replaced by the pi session id.
 
-The file is re-read on every request and validated whole: any problem means no headers are written until it is fixed, with one notice naming the problem. No file, or an empty one, writes nothing. A header the request already carries wins (pi-session-affinity's rule, so load order never matters), but a rotation always overwrites.
+The file is re-read on every request and validated whole: any problem means no headers are written until it is fixed, with one notice naming the problem. With no file (or an empty one), the extension defaults to Olla: provider `olla` writes `X-Olla-Session-ID` with template `{sessionId}`. Any file that parses replaces the defaults entirely; a corrupt file never falls back to them. A header the request already carries wins (pi-session-affinity's rule, so load order never matters), but a rotation always overwrites.
 
 ## Rotation on failure
 
