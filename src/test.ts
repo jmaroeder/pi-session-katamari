@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
 import sessionKatamari from "./index.ts";
 import { MAX_CONFIG_BYTES, parseConfig, readConfigFile } from "./config.ts";
 
@@ -13,7 +15,7 @@ const notices: Array<[string, string | undefined]> = [];
 const stderrLines: string[] = [];
 
 interface FakePi {
-  api: Record<string, any>;
+  api: ExtensionAPI;
   emit: (name: string, event: unknown, ctx: unknown) => void;
   commands: Map<string, { handler: (args: string, ctx: unknown) => Promise<void> | void }>;
 }
@@ -31,7 +33,7 @@ function fakePi(): FakePi {
       registerCommand: (name: string, def: { handler: (args: string, ctx: unknown) => Promise<void> | void }) => {
         commands.set(name, def);
       },
-    },
+    } as ExtensionAPI,
     emit: (name, event, ctx) => {
       for (const fn of handlers.get(name) ?? []) fn(event, ctx);
     },

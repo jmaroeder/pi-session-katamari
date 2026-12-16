@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "type": "module",
   "description": "pi extension: per-session routing header with failure-driven rotation for sticky LLM gateways; a drop-in replacement for pi-session-affinity",
+  "license": "MIT",
+  "repository": "git+https://github.com/jmaroeder/pi-session-katamari.git",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "test": "node src/test.ts"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@types/node": "^24.0.0",
+    "semantic-release": "^24.2.0",
+    "typescript": "^5.7.0"
+  },
   "files": [
     "src/**/*.ts",
     "!src/test.ts"
