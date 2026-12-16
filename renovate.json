@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended"
   ],
+  "semanticCommits": "enabled",
   "packageRules": [
     {
       "description": "Auto-merge minor and patch updates once CI passes",
