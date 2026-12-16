@@ -6,8 +6,9 @@
  * "header" is required: the session routing header name for that provider's requests. "template" defaults to
  * {sessionId}. Validated whole, at the boundary: a file with any problem is refused as a whole, with one message
  * naming the file and the problem, and the extension then writes no headers. A partial reading would route some
- * sessions and not others, which is harder to notice than nothing at all. No file, or an empty one, selects
- * DEFAULT_CONFIG; a file that parses replaces the defaults entirely.
+ * sessions and not others, which is harder to notice than nothing at all. Defaults merge in per provider:
+ * every reading — a missing file, an empty one, or a file that parses — carries DEFAULT_CONFIG's entries unless
+ * the file specifies that provider itself.
  */
 import * as fs from "node:fs";
 
@@ -33,11 +34,19 @@ export interface KatamariConfig {
 
 export type ConfigResult = { config: KatamariConfig } | { problem: string };
 
-/** With no config file, Olla's sticky routing works out of the box: provider "olla" carries its session id in
- *  X-Olla-Session-ID. Any file that parses replaces these defaults entirely; a corrupt file never falls back to them. */
+/** With no provider specified in the file, Olla's sticky routing works out of the box: provider "olla" carries
+ *  its session id in X-Olla-Session-ID. A file's entry for a provider replaces the default's. */
 export const DEFAULT_CONFIG: KatamariConfig = {
   providers: new Map([["olla", { header: "X-Olla-Session-ID", template: DEFAULT_TEMPLATE }]]),
 };
+
+/** The file's providers ride on top of the defaults: an entry in the file replaces the default for that provider,
+ *  an unspecified provider keeps its default. */
+function withDefaults(fileProviders: ReadonlyMap<string, ProviderRouting>): KatamariConfig {
+  const providers = new Map(DEFAULT_CONFIG.providers);
+  for (const [provider, routing] of fileProviders) providers.set(provider, routing);
+  return { providers };
+}
 const TOP_LEVEL_KEYS = new Set(["providers"]);
 const PROVIDER_NAME_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** RFC 9110 token: what an HTTP field name may contain. */
@@ -122,7 +131,7 @@ export function parseConfig(text: string): ConfigResult {
   if (unknownKey !== undefined) return { problem: `unknown key ${JSON.stringify(unknownKey)} (expected "providers")` };
   const providers = parseProviders(raw.providers);
   if ("problem" in providers) return providers;
-  return { config: { providers: providers.value } };
+  return { config: withDefaults(providers.value) };
 }
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code;

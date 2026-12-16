@@ -83,7 +83,7 @@ fs.writeFileSync(configPath(), "{}");
 {
   const headers: Record<string, string | null> = {};
   pi.emit("before_provider_headers", { headers }, fakeCtx("sess-abc"));
-  assert.equal(headers["X-Olla-Session-ID"], undefined, "an explicit empty config writes nothing");
+  assert.equal(headers["X-Olla-Session-ID"], "sess-abc", "an empty config keeps the Olla defaults");
 }
 
 writeConfig(CONFIG);
@@ -251,7 +251,7 @@ assert.match(problemOf(`{"providers": {"olla": {"header": "X-A", "routing": true
 {
   const result = parseConfig("{}");
   assert.ok("config" in result);
-  if ("config" in result) assert.equal(result.config.providers.size, 0);
+  if ("config" in result) assert.equal(result.config.providers.get("olla")?.header, "X-Olla-Session-ID", "an empty object keeps the defaults");
 }
 
 writeConfig({ providers: { gateway: { header: "X-Custom-Route" } } });
@@ -259,8 +259,23 @@ const pi4 = fakePi();
 sessionKatamari(pi4.api, { configPath, statePath, writeStderr: () => {} });
 {
   const headers: Record<string, string | null> = {};
-  pi4.emit("before_provider_headers", { headers }, fakeCtx("sess-abc"));
-  assert.equal(headers["X-Olla-Session-ID"], undefined, "a config file that parses replaces the Olla defaults entirely");
+  pi4.emit("before_provider_headers", { headers }, fakeCtx("sess-mrg"));
+  assert.equal(headers["X-Olla-Session-ID"], "sess-mrg", "a parsed file keeps the Olla defaults for providers it does not list");
+}
+{
+  const headers: Record<string, string | null> = {};
+  pi4.emit("before_provider_headers", { headers }, fakeCtx("sess-mrg", "gateway"));
+  assert.equal(headers["X-Custom-Route"], "sess-mrg", "the file's own provider entries work alongside the defaults");
+}
+
+writeConfig({ providers: { olla: { header: "X-Custom-Olla" } } });
+const pi5 = fakePi();
+sessionKatamari(pi5.api, { configPath, statePath, writeStderr: () => {} });
+{
+  const headers: Record<string, string | null> = {};
+  pi5.emit("before_provider_headers", { headers }, fakeCtx("sess-ovr"));
+  assert.equal(headers["X-Custom-Olla"], "sess-ovr", "a file's entry for a provider replaces the default's");
+  assert.equal(headers["X-Olla-Session-ID"], undefined, "the default header is not written alongside it");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

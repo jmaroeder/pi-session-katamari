@@ -4,8 +4,8 @@
  * Drop-in replacement for pi-session-affinity (run pi without that package when loading this one): on every
  * request of a session whose provider is listed in `session-katamari.json` (config.ts) in pi's agent dir, the
  * configured routing header is written with its template's {sessionId} filled in, so a gateway that routes by a
- * session key keeps the conversation on one backend. With no config file, DEFAULT_CONFIG (config.ts) makes Olla
- * work out of the box. A header the request already carries wins —
+ * session key keeps the conversation on one backend. DEFAULT_CONFIG (config.ts) makes Olla work out of the box,
+ * and merges into every parsed file per provider. A header the request already carries wins —
  * pi-session-affinity's rule, which keeps load order irrelevant — but a rotation always overwrites.
  *
  * When an assistant request finalizes with stopReason "error" (HTTP failure, or a mid-stream abort by the

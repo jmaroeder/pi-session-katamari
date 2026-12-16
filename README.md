@@ -19,7 +19,7 @@ Every gateway-specific value — provider ids, header names, value templates —
 - `header` (required): the session routing header name for that provider's requests.
 - `template` (optional, default `{sessionId}`): the header value; `{sessionId}` is replaced by the pi session id.
 
-The file is re-read on every request and validated whole: any problem means no headers are written until it is fixed, with one notice naming the problem. With no file (or an empty one), the extension defaults to Olla: provider `olla` writes `X-Olla-Session-ID` with template `{sessionId}`. Any file that parses replaces the defaults entirely; a corrupt file never falls back to them. A header the request already carries wins (pi-session-affinity's rule, so load order never matters), but a rotation always overwrites.
+The file is re-read on every request and validated whole: any problem means no headers are written until it is fixed, with one notice naming the problem. Defaults merge per provider: provider `olla` writes `X-Olla-Session-ID` with template `{sessionId}` unless the file lists `olla` itself, whose entry then replaces the default. A corrupt file writes nothing — it never falls back to the defaults. A header the request already carries wins (pi-session-affinity's rule, so load order never matters), but a rotation always overwrites.
 
 ## Rotation on failure
 
